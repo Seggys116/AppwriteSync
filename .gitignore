@@ -1,0 +1,19 @@
+node_modules/
+dist/
+config.json
+*.log
+.DS_Store
+
+# Environment
+.env
+.env.*
+
+# Coverage
+coverage/
+
+# Build artifacts
+*.tsbuildinfo
+
+# IDE
+.idea/
+.vscode/
