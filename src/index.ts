@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// Allow self-signed certificates for self-hosted Appwrite instances
+// Must be set before any imports to take effect
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
 import blessed from 'blessed';
 import { showMainMenu, MainMenuAction } from './ui/screens/mainMenu.js';
 import { showProfileManager, selectSourceAndDestination, showMigrationOptions, MigrationOptions } from './ui/screens/configSetup.js';
@@ -6,6 +11,21 @@ import { showDiscoveryScreen } from './ui/screens/discovery.js';
 import { showDiffView } from './ui/screens/diffView.js';
 import { createSyncProgressScreen } from './ui/screens/syncProgress.js';
 import { showProxyMenu } from './ui/screens/proxyMenu.js';
+import {
+  showConnectionSetup,
+  showResourceSelect,
+  showTransferProgress,
+  showTransferResults,
+  showSchemaEditor,
+} from './ui/screens/transfer/index.js';
+import { discoverSchema } from './transfer/api/discovery.js';
+import {
+  showValidationResourceSelect,
+  showValidationProgress,
+  showValidationResults,
+} from './ui/screens/validation/index.js';
+import type { TransferConfig } from './transfer/types.js';
+import type { ValidationConfig } from './validation/types.js';
 import { createClient } from './appwrite/client.js';
 import { computeDiff } from './sync/diff.js';
 import { executeSyncPlan } from './sync/executor.js';
@@ -108,6 +128,14 @@ async function main() {
 
       case 'start_sync':
         await runSyncWorkflow();
+        break;
+
+      case 'direct_transfer':
+        await runDirectTransferWorkflow();
+        break;
+
+      case 'validate_projects':
+        await runValidationWorkflow();
         break;
 
       case 'appwrite_proxy':
@@ -241,6 +269,121 @@ async function runSyncWorkflow() {
   setLastUsed(sourceProfile.name, destProfile.name);
   progressScreen.complete(result.success, result.errors);
   await progressScreen.waitForClose();
+}
+
+/**
+ * Run the direct database transfer workflow
+ */
+async function runDirectTransferWorkflow() {
+  // Step 1: Configure connections (includes project ID)
+  const connectionResult = await showConnectionSetup(screen);
+  if (connectionResult.cancelled || !connectionResult.source || !connectionResult.destination) {
+    return;
+  }
+
+  // Project ID comes from connection setup - no need for separate selection
+  const sourceProjectId = connectionResult.source.api.projectId;
+
+  // Step 2: Select resources to transfer (pass crypto info for display)
+  const resourceResult = await showResourceSelect(screen, sourceProjectId, {
+    sourceKey: connectionResult.source.opensslKey,
+    destKey: connectionResult.destination.opensslKey,
+  });
+  if (resourceResult.cancelled || !resourceResult.resources) {
+    return;
+  }
+
+  // Build crypto config if both source and destination have opensslKey
+  const cryptoConfig = connectionResult.source.opensslKey && connectionResult.destination.opensslKey
+    ? {
+        enabled: true,
+        sourceKey: connectionResult.source.opensslKey,
+        destKey: connectionResult.destination.opensslKey,
+        destVersion: '1',
+      }
+    : undefined;
+
+  // Step 2.5: Schema Editor - allow attribute modifications before transfer
+  // Only show if attributes or documents are being transferred
+  let attributeModifications: TransferConfig['attributeModifications'] = undefined;
+  if (resourceResult.resources.attributes || resourceResult.resources.documents) {
+    // Discover schema from source to show in editor
+    showLoading(screen, 'Discovering schema for editor...');
+    try {
+      const schema = await discoverSchema(
+        connectionResult.source.api,
+        connectionResult.source.appwriteVersion
+      );
+
+      // Show schema editor
+      const schemaResult = await showSchemaEditor(screen, schema, sourceProjectId);
+      if (schemaResult.cancelled) {
+        return;
+      }
+
+      // Capture modifications if any were made
+      attributeModifications = schemaResult.modifications;
+    } catch (error) {
+      // If discovery fails, continue without schema editor
+      showError(screen, `Schema discovery failed: ${(error as Error).message}. Continuing without schema editor.`);
+    }
+  }
+
+  // Build transfer config
+  const transferConfig: TransferConfig = {
+    source: connectionResult.source,
+    destination: connectionResult.destination,
+    projectId: sourceProjectId,
+    resources: resourceResult.resources,
+    conflictResolution: resourceResult.conflictResolution || 'skip',
+    preserveIds: resourceResult.preserveIds ?? true,
+    preserveTimestamps: resourceResult.preserveTimestamps ?? true,
+    crypto: cryptoConfig,
+    attributeModifications,
+  };
+
+  // Step 3: Execute transfer with progress
+  const transferResult = await showTransferProgress(screen, transferConfig);
+
+  // Step 4: Show detailed results if transfer completed
+  if (transferResult.result) {
+    await showTransferResults(screen, transferResult.result);
+  }
+}
+
+/**
+ * Run the project validation workflow
+ */
+async function runValidationWorkflow() {
+  // Step 1: Configure connections (reuse from transfer workflow)
+  const connectionResult = await showConnectionSetup(screen);
+  if (connectionResult.cancelled || !connectionResult.source || !connectionResult.destination) {
+    return;
+  }
+
+  const sourceProjectId = connectionResult.source.api.projectId;
+
+  // Step 2: Select resources to validate
+  const resourceResult = await showValidationResourceSelect(screen, sourceProjectId);
+  if (resourceResult.cancelled || !resourceResult.resources) {
+    return;
+  }
+
+  // Build validation config
+  const validationConfig: ValidationConfig = {
+    source: connectionResult.source,
+    destination: connectionResult.destination,
+    projectId: sourceProjectId,
+    resources: resourceResult.resources,
+  };
+
+  // Step 3: Execute validation with progress
+  const progressResult = await showValidationProgress(screen, validationConfig);
+
+  // Step 4: Show detailed results if validation completed
+  if (progressResult.result) {
+    await showValidationResults(screen, progressResult.result);
+  }
 }
 
 function showLoading(screen: blessed.Widgets.Screen, message: string) {

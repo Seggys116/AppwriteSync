@@ -17,10 +17,6 @@ import type {
   DiffItem,
 } from '../../sync/types.js';
 
-// ============================================================================
-// Profiles
-// ============================================================================
-
 export const mockOldProfile: Profile = {
   name: 'Source Project',
   endpoint: 'https://old.appwrite.io/v1',
@@ -53,10 +49,6 @@ export const emptyConfig: Config = {
   },
 };
 
-// ============================================================================
-// Databases
-// ============================================================================
-
 export const mockDatabase1: DatabaseInfo = {
   $id: 'db-001',
   name: 'Main Database',
@@ -72,10 +64,6 @@ export const mockDatabase2: DatabaseInfo = {
 };
 
 export const mockDatabases: DatabaseInfo[] = [mockDatabase1, mockDatabase2];
-
-// ============================================================================
-// Collections
-// ============================================================================
 
 export const mockCollection1: CollectionInfo = {
   $id: 'col-001',
@@ -100,10 +88,6 @@ export const mockCollection2: CollectionInfo = {
 };
 
 export const mockCollections: CollectionInfo[] = [mockCollection1, mockCollection2];
-
-// ============================================================================
-// Attributes
-// ============================================================================
 
 export const mockStringAttribute: AttributeInfo = {
   key: 'name',
@@ -175,10 +159,6 @@ export const mockAttributes: AttributeInfo[] = [
   mockEmailAttribute,
 ];
 
-// ============================================================================
-// Indexes
-// ============================================================================
-
 export const mockKeyIndex: IndexInfo = {
   key: 'name_idx',
   type: 'key',
@@ -203,10 +183,6 @@ export const mockFulltextIndex: IndexInfo = {
 };
 
 export const mockIndexes: IndexInfo[] = [mockKeyIndex, mockUniqueIndex];
-
-// ============================================================================
-// Documents
-// ============================================================================
 
 export const mockDocument1: DocumentInfo = {
   $id: 'doc-001',
@@ -244,10 +220,6 @@ export const mockDocument1Modified: DocumentInfo = {
 
 export const mockDocuments: DocumentInfo[] = [mockDocument1, mockDocument2];
 
-// ============================================================================
-// Buckets
-// ============================================================================
-
 export const mockBucket1: BucketInfo = {
   $id: 'bucket-001',
   name: 'Avatars',
@@ -279,10 +251,6 @@ export const mockBucket2: BucketInfo = {
 };
 
 export const mockBuckets: BucketInfo[] = [mockBucket1, mockBucket2];
-
-// ============================================================================
-// Files
-// ============================================================================
 
 export const mockFile1: FileInfo = {
   $id: 'file-001',
@@ -322,10 +290,6 @@ export const mockFile1Modified: FileInfo = {
 
 export const mockFiles: FileInfo[] = [mockFile1, mockFile2];
 
-// ============================================================================
-// Discovery Results
-// ============================================================================
-
 export const mockDiscoveredCollection: DiscoveredCollection = {
   info: mockCollection1,
   attributes: mockAttributes,
@@ -362,10 +326,6 @@ export const emptyDiscoveryResult: DiscoveryResult = {
   totalBuckets: 0,
   totalFiles: 0,
 };
-
-// ============================================================================
-// Diff Results
-// ============================================================================
 
 export const emptyDiffResult: DiffResult = {
   databases: { toCreate: [], existing: [] },
@@ -447,10 +407,6 @@ export const mockDiffResultWithConflicts: DiffResult = {
     ],
   },
 };
-
-// ============================================================================
-// Helper Functions
-// ============================================================================
 
 export function createMockDatabaseList(count: number): DatabaseInfo[] {
   return Array.from({ length: count }, (_, i) => ({

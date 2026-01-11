@@ -2,7 +2,7 @@ import blessed from 'blessed';
 import { theme } from '../theme.js';
 import { loadConfig } from '../../config/config.js';
 
-export type MainMenuAction = 'start_sync' | 'manage_profiles' | 'appwrite_proxy' | 'quit';
+export type MainMenuAction = 'start_sync' | 'direct_transfer' | 'validate_projects' | 'manage_profiles' | 'appwrite_proxy' | 'quit';
 
 export interface MainMenuResult {
   action: MainMenuAction;
@@ -41,7 +41,7 @@ export function showMainMenu(screen: blessed.Widgets.Screen): Promise<MainMenuRe
       top: 7,
       left: 'center',
       width: 50,
-      height: 8,
+      height: 10,
       border: { type: 'line' },
       style: {
         border: { fg: theme.border },
@@ -60,8 +60,10 @@ export function showMainMenu(screen: blessed.Widgets.Screen): Promise<MainMenuRe
       mouse: true,
       items: [
         '  [1] Start New Sync',
-        '  [2] Manage Profiles',
-        '  [3] Appwrite Proxy',
+        '  [2] Direct Database Transfer',
+        '  [3] Validate Projects',
+        '  [4] Manage Profiles',
+        '  [5] Appwrite Proxy',
         '  [q] Quit',
       ],
       tags: true,
@@ -71,7 +73,7 @@ export function showMainMenu(screen: blessed.Widgets.Screen): Promise<MainMenuRe
     if (config.lastUsed.source && config.lastUsed.destination) {
       blessed.box({
         parent: screen,
-        top: 16,
+        top: 18,
         left: 'center',
         width: 50,
         height: 3,
@@ -98,14 +100,16 @@ export function showMainMenu(screen: blessed.Widgets.Screen): Promise<MainMenuRe
 
     // Handle selection
     menuBox.on('select', (_, index) => {
-      const actions: MainMenuAction[] = ['start_sync', 'manage_profiles', 'appwrite_proxy', 'quit'];
+      const actions: MainMenuAction[] = ['start_sync', 'direct_transfer', 'validate_projects', 'manage_profiles', 'appwrite_proxy', 'quit'];
       resolve({ action: actions[index] });
     });
 
     // Keyboard shortcuts
     screen.key(['1'], () => resolve({ action: 'start_sync' }));
-    screen.key(['2'], () => resolve({ action: 'manage_profiles' }));
-    screen.key(['3'], () => resolve({ action: 'appwrite_proxy' }));
+    screen.key(['2'], () => resolve({ action: 'direct_transfer' }));
+    screen.key(['3'], () => resolve({ action: 'validate_projects' }));
+    screen.key(['4'], () => resolve({ action: 'manage_profiles' }));
+    screen.key(['5'], () => resolve({ action: 'appwrite_proxy' }));
     screen.key(['q', 'Q'], () => resolve({ action: 'quit' }));
   });
 }

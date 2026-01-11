@@ -10,10 +10,6 @@ import type {
   IndexInfo,
 } from '../../appwrite/types.js';
 
-// ============================================================================
-// Mock Response Helpers
-// ============================================================================
-
 interface PaginatedResponse<T> {
   total: number;
   [key: string]: T[] | number;
@@ -25,10 +21,6 @@ export function createPaginatedResponse<T>(items: T[], key: string): PaginatedRe
     [key]: items,
   };
 }
-
-// ============================================================================
-// Mock Client Factory
-// ============================================================================
 
 export interface MockClientOptions {
   databases?: DatabaseInfo[];
@@ -170,10 +162,6 @@ export function createMockClients(options: MockClientOptions = {}): AppwriteClie
   };
 }
 
-// ============================================================================
-// Mock Response Setters
-// ============================================================================
-
 export function mockDatabaseListResponse(
   clients: AppwriteClients,
   databases: DatabaseInfo[],
@@ -216,10 +204,6 @@ export function mockFileListResponse(
   });
 }
 
-// ============================================================================
-// Mock Error Helpers
-// ============================================================================
-
 export function mockApiError(message: string, code = 500): Error {
   const error = new Error(message);
   (error as any).code = code;
@@ -240,10 +224,6 @@ export function mockAuthError(): Error {
   (error as any).type = 'general_unauthorized_scope';
   return error;
 }
-
-// ============================================================================
-// Attribute Status Helpers
-// ============================================================================
 
 export function mockAttributePolling(
   clients: AppwriteClients,
