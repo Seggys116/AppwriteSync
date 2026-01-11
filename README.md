@@ -2,6 +2,8 @@
 
 TUI tool for syncing between Appwrite projects.
 
+**USE AT YOUR OWN RISK.** This tool directly accesses your Appwrite databases and can modify data. Always backup your data before use. The authors are not responsible for any data loss or corruption.
+
 ## Installation
 
 ```bash
