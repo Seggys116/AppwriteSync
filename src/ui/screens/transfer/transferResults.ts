@@ -386,6 +386,48 @@ export async function showTransferResults(
     const listsTop = summaryHeight + 2 + (hasProjectSettings ? migrationReminderHeight + 1 : 0);
     const listsBottomOffset = hasProjectSettings ? 15 + migrationReminderHeight : 13;
 
+    // Handle empty categories case - show simple message instead of empty lists
+    if (categories.length === 0) {
+      blessed.box({
+        parent: container,
+        top: listsTop,
+        left: 1,
+        width: '98%',
+        height: 5,
+        border: { type: 'line' },
+        style: {
+          border: { fg: theme.muted },
+        },
+        tags: true,
+        content: '{gray-fg}No items were transferred. Select resources to transfer on the resource selection screen.{/gray-fg}',
+      });
+
+      const safeCleanup = () => {
+        const children = [...screen.children];
+        for (const child of children) {
+          child.detach();
+        }
+        for (const child of children) {
+          try { child.destroy(); } catch { /* ignore */ }
+        }
+      };
+
+      const closeBtn = createButton(container, 'Close', theme.muted, { bottom: 1, right: 2 });
+      closeBtn.on('press', () => {
+        safeCleanup();
+        resolve();
+      });
+
+      screen.key(['escape', 'enter'], () => {
+        safeCleanup();
+        resolve();
+      });
+
+      closeBtn.focus();
+      screen.render();
+      return;
+    }
+
     // Category list box (left panel)
     const categoryBox = blessed.box({
       parent: container,
@@ -570,10 +612,19 @@ export async function showTransferResults(
 
     const cleanup = () => {
       screen.unkey('escape', escapeHandler);
-      while (screen.children.length > 0) {
-        screen.children[0].destroy();
+      // Detach children first to prevent render issues during destruction
+      const children = [...screen.children];
+      for (const child of children) {
+        child.detach();
       }
-      screen.render();
+      // Then destroy
+      for (const child of children) {
+        try {
+          child.destroy();
+        } catch {
+          // Ignore destruction errors
+        }
+      }
     };
 
     // Initialize

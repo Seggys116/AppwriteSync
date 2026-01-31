@@ -73,6 +73,7 @@ const resourceOptions: ResourceOption[] = [
   { key: 'documents', label: 'Documents', desc: 'All document data', category: 'data' },
   { key: 'fileMetadata', label: 'File Metadata', desc: 'File records in DB', category: 'data' },
   { key: 'messages', label: 'Messages', desc: 'Topics, subscribers', category: 'data' },
+  { key: 'permissions', label: 'Permissions', desc: 'All _perms tables', category: 'data' },
 
   // Project Config (via DB)
   { key: 'oAuthProviders', label: 'OAuth Providers', desc: 'OAuth config', category: 'config' },
@@ -490,6 +491,7 @@ export async function showResourceSelect(
       selected.documents = true;
       selected.fileMetadata = true;
       selected.messages = true;
+      selected.permissions = true;
       updateAllLists();
     });
 

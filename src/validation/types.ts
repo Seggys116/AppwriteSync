@@ -53,6 +53,9 @@ export interface ValidationResourceSelection {
   // Integrity Checks
   crossReferences: boolean;  // Validate foreign key relationships
   encryptionCheck: boolean;  // Validate encrypted fields are properly formatted
+
+  // Comparison Options
+  validatePermissions?: boolean;  // Whether to compare _permissions fields (default: false)
 }
 
 /**

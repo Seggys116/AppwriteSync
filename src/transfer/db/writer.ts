@@ -823,14 +823,35 @@ export async function writeDocuments(
 }
 
 /**
- * Write permissions for a collection
+ * Create a _perms table if it doesn't exist
  */
+export async function createPermsTableIfNotExists(
+  db: DatabaseConnection,
+  tableName: string
+): Promise<void> {
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS \`${tableName}\` (
+      \`_id\` int(11) NOT NULL AUTO_INCREMENT,
+      \`_type\` varchar(12) NOT NULL,
+      \`_permission\` varchar(255) NOT NULL,
+      \`_document\` varchar(255) NOT NULL,
+      PRIMARY KEY (\`_id\`),
+      UNIQUE KEY \`_index1\` (\`_document\`,\`_type\`,\`_permission\`),
+      KEY \`_index2\` (\`_permission\`,\`_type\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
 export async function writePermissions(
   db: DatabaseConnection,
   tableName: string,
   permissions: PermissionData[],
   documentIdMap: Map<string, string>
 ): Promise<void> {
+  if (permissions.length === 0) return;
+
+  await createPermsTableIfNotExists(db, tableName);
+
   // Clear existing permissions if overwriting
   await db.execute(`DELETE FROM \`${tableName}\``);
 
@@ -842,8 +863,9 @@ export async function writePermissions(
     const placeholders: string[] = [];
 
     for (const perm of batch) {
-      // Map source document ID to destination
-      const destDocId = documentIdMap.get(perm._document) || perm._document;
+      // Coerce to string for consistent Map lookup (MySQL may return number)
+      const srcDocId = String(perm._document);
+      const destDocId = documentIdMap.get(srcDocId) || srcDocId;
       placeholders.push('(?, ?, ?)');
       values.push(perm._type, perm._permission, destDocId);
     }
@@ -1277,13 +1299,14 @@ export async function writeFunctions(
       'providerRepositoryId', 'providerBranch', 'providerRootDirectory', 'providerSilentMode', 'search'
     ];
 
+    // NULL deployment fields - user must redeploy after transfer
     const values = sanitizeValues([
       func._uid, func._createdAt, func._updatedAt, func._permissions,
       func.name, func.enabled ? 1 : 0, func.live ? 1 : 0, func.logging ? 1 : 0, func.runtime,
       JSON.stringify(func.execute), JSON.stringify(func.events), func.schedule, func.scheduleId, func.scheduleInternalId,
       func.timeout, func.entrypoint, func.commands, func.version, func.specification, JSON.stringify(func.scopes),
-      func.deploymentId, func.deploymentInternalId, func.deploymentCreatedAt,
-      func.latestDeploymentId, func.latestDeploymentInternalId, func.latestDeploymentCreatedAt, func.latestDeploymentStatus,
+      null, null, null,  // deploymentId, deploymentInternalId, deploymentCreatedAt
+      null, null, null, null,  // latestDeploymentId, latestDeploymentInternalId, latestDeploymentCreatedAt, latestDeploymentStatus
       func.installationId, installationInternalId, func.repositoryId, repositoryInternalId,
       func.providerRepositoryId, func.providerBranch, func.providerRootDirectory, func.providerSilentMode ? 1 : 0, func.search
     ]);
@@ -1397,14 +1420,15 @@ export async function writeSites(
       'providerRepositoryId', 'providerBranch', 'providerRootDirectory', 'providerSilentMode', 'search'
     ];
 
+    // NULL deployment fields - user must redeploy after transfer
     const values = sanitizeValues([
       site._uid, site._createdAt, site._updatedAt, site._permissions,
       site.name, site.enabled ? 1 : 0, site.live ? 1 : 0, site.logging ? 1 : 0, site.framework, site.buildRuntime, site.adapter,
       site.fallbackFile, site.outputDirectory, site.buildCommand, site.installCommand,
       site.timeout, site.specification,
-      site.deploymentId, site.deploymentInternalId, site.deploymentCreatedAt,
-      site.deploymentScreenshotLight, site.deploymentScreenshotDark,
-      site.latestDeploymentId, site.latestDeploymentInternalId, site.latestDeploymentCreatedAt, site.latestDeploymentStatus,
+      null, null, null,  // deploymentId, deploymentInternalId, deploymentCreatedAt
+      null, null,  // deploymentScreenshotLight, deploymentScreenshotDark
+      null, null, null, null,  // latestDeploymentId, latestDeploymentInternalId, latestDeploymentCreatedAt, latestDeploymentStatus
       site.installationId, installationInternalId, site.repositoryId, repositoryInternalId,
       site.providerRepositoryId, site.providerBranch, site.providerRootDirectory, site.providerSilentMode ? 1 : 0, site.search
     ]);

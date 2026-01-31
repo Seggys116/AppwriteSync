@@ -103,6 +103,9 @@ export interface ResourceSelection {
 
   // Files via API (download from source, upload to dest, fix timestamps in DB)
   files: boolean;
+
+  // Permissions (via DB - _perms tables for users, sessions, teams, buckets, etc.)
+  permissions: boolean;
 }
 
 /**

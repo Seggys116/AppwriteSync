@@ -36,6 +36,7 @@ import {
   readDocuments,
   readFiles,
   readDocumentPermissions,
+  readGenericPermissions,
   getProjectResourceCounts,
   readFunctions,
   readSites,
@@ -304,7 +305,7 @@ export class TransferOrchestrator {
   private shouldTransferData(): boolean {
     const r = this.config.resources;
     return r.users || r.sessions || r.teams || r.memberships || r.documents || r.fileMetadata || r.messages ||
-      r.functions || r.sites || r.variables || r.stats ||
+      r.functions || r.sites || r.variables || r.stats || r.permissions ||
       r.oAuthProviders || r.projectSettings || r.platforms || r.keys || r.devKeys || r.webhooks || r.rules ||
       r.installations || r.repositories || r.messagingProviders;
   }
@@ -356,6 +357,8 @@ export class TransferOrchestrator {
       createCategory('OAuth Providers', 'data', 'Individual OAuth provider configurations'),
       // Stats
       createCategory('Stats', 'data', 'Usage statistics'),
+      // Permissions
+      createCategory('Permissions', 'data', 'Generic permissions tables (users, sessions, teams, buckets)'),
       // Storage
       createCategory('File Transfers', 'storage', 'File content via Storage API'),
     ];
@@ -429,19 +432,32 @@ export class TransferOrchestrator {
       await this.initialize();
 
       // Phase 1: Schema via API
+      let schemaFailed = false;
       if (this.shouldTransferSchema()) {
         const phase1Result = await this.executePhase1();
         result.phase1 = phase1Result;
+
+        // Check if schema errors occurred - skip remaining phases if so
+        const schemaErrors = this.errors.filter(e => e.phase === 'schema');
+        if (schemaErrors.length > 0) {
+          schemaFailed = true;
+          this.errors.push({
+            phase: 'schema',
+            resource: 'skipped',
+            error: new Error(`Data and file transfer skipped: ${schemaErrors.length} schema error(s) occurred. Fix schema issues and retry.`),
+            canRetry: false,
+          });
+        }
       }
 
-      // Phase 2: Data via DB
-      if (this.shouldTransferData()) {
+      // Phase 2: Data via DB (skip if schema failed)
+      if (this.shouldTransferData() && !schemaFailed) {
         const phase2Result = await this.executePhase2();
         result.phase2 = phase2Result;
       }
 
-      // Phase 3: Files via API
-      if (this.shouldTransferFiles()) {
+      // Phase 3: Files via API (skip if schema failed)
+      if (this.shouldTransferFiles() && !schemaFailed) {
         const phase3Result = await this.executePhase3();
         result.phase3 = phase3Result;
       }
@@ -1858,7 +1874,88 @@ export class TransferOrchestrator {
       }
     }
 
+    // Transfer ALL _perms tables generically (covers users_perms, sessions_perms, teams_perms, etc.)
+    if (this.config.resources.permissions) {
+      try {
+        this.reportProgress('data', 'permissions', 0, 0, 'Transferring all permissions tables...');
+        const permsCount = await this.transferAllPermissionsTables(srcInternalId, destInternalId);
+        if (permsCount > 0) {
+          this.addItem('Permissions', 'all', `${permsCount} total permissions`, 'success', { count: permsCount });
+        }
+      } catch (error) {
+        this.recordError('data', 'permissions:all', error, true);
+      }
+    }
+
     return result;
+  }
+
+  /**
+   * Transfer all _perms tables except document collection perms (handled during doc transfer)
+   */
+  private async transferAllPermissionsTables(
+    srcInternalId: string,
+    destInternalId: string
+  ): Promise<number> {
+    if (!this.sourceDb || !this.destDb) {
+      return 0;
+    }
+
+    // List all source tables
+    const srcTables = await this.sourceDb.listProjectTables(srcInternalId);
+
+    const permsTables = srcTables.filter(t => {
+      if (!t.endsWith('_perms')) return false;
+      // Skip collection perms (handled during document transfer)
+      if (t.includes('_collection_') && t.includes('_database_')) return false;
+      return true;
+    });
+
+    let totalTransferred = 0;
+
+    for (const srcPermsTable of permsTables) {
+      try {
+        // Determine dest table name (replace project internal ID prefix)
+        const srcPrefix = `_${srcInternalId}_`;
+        const destPrefix = `_${destInternalId}_`;
+        const destPermsTable = srcPermsTable.replace(srcPrefix, destPrefix);
+
+        // Read source permissions
+        const perms = await readGenericPermissions(this.sourceDb, srcPermsTable);
+
+        if (perms.length === 0) continue;
+
+        // Build appropriate ID mapping based on table type
+        const idMap = this.buildIdMapForPermsTable(srcPermsTable);
+
+        // Write permissions (creates table if it doesn't exist)
+        await writePermissions(this.destDb, destPermsTable, perms, idMap);
+
+        totalTransferred += perms.length;
+
+        // Extract table name for display (remove prefix)
+        const tableSuffix = srcPermsTable.replace(srcPrefix, '').replace('_perms', '');
+        this.reportProgress('data', `permissions:${tableSuffix}`, perms.length, perms.length,
+          `Transferred ${perms.length} permissions from ${tableSuffix}`);
+
+      } catch (error) {
+        this.recordError('data', `permissions:${srcPermsTable}`, error, false);
+      }
+    }
+
+    return totalTransferred;
+  }
+
+  /**
+   * Build ID mapping for a specific perms table based on its type
+   */
+  private buildIdMapForPermsTable(tableName: string): Map<string, string> {
+    // Determine resource type from table name and return appropriate mapping
+    if (tableName.includes('_users_perms')) return this.idMapping.users;
+    if (tableName.includes('_teams_perms')) return this.idMapping.teams;
+    if (tableName.includes('_bucket_')) return this.idMapping.files;
+    // No mapping needed for sessions/memberships - IDs unchanged
+    return new Map();
   }
 
   /**

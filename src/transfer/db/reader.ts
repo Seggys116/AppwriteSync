@@ -535,6 +535,32 @@ export async function readDocumentPermissions(
 }
 
 /**
+ * Read all permissions from a generic _perms table
+ * Works with any permission table (users_perms, sessions_perms, teams_perms, bucket_*_perms, etc.)
+ */
+export async function readGenericPermissions(
+  db: DatabaseConnection,
+  tableName: string
+): Promise<PermissionData[]> {
+  if (!(await db.tableExists(tableName))) {
+    return [];
+  }
+
+  const rows = await db.query<RowDataPacket[]>(`
+    SELECT _id, _type, _permission, _document
+    FROM \`${tableName}\`
+    ORDER BY _id
+  `);
+
+  return rows.map(row => ({
+    _id: row._id,
+    _type: row._type,
+    _permission: row._permission,
+    _document: row._document,
+  }));
+}
+
+/**
  * Read file metadata from a bucket
  */
 export async function readFiles(

@@ -558,15 +558,16 @@ async function createAttribute(
         break;
 
       case 'integer':
+        // API expects null for optional params, not undefined
         if (isNewSdk) {
           await (databases as Databases).createIntegerAttribute(
             databaseId,
             collectionId,
             effectiveAttr.key,
             effectiveAttr.required,
-            effectiveAttr.min,
-            effectiveAttr.max,
-            effectiveAttr.default as number | undefined,
+            (effectiveAttr.min ?? null) as number | undefined,
+            (effectiveAttr.max ?? null) as number | undefined,
+            (effectiveAttr.default ?? null) as number | undefined,
             effectiveAttr.array
           );
         } else {
@@ -575,24 +576,25 @@ async function createAttribute(
             collectionId,
             effectiveAttr.key,
             effectiveAttr.required,
-            effectiveAttr.min,
-            effectiveAttr.max,
-            effectiveAttr.default as number | undefined,
+            (effectiveAttr.min ?? null) as number | undefined,
+            (effectiveAttr.max ?? null) as number | undefined,
+            (effectiveAttr.default ?? null) as number | undefined,
             effectiveAttr.array
           );
         }
         break;
 
       case 'float':
+        // API expects null for optional params, not undefined
         if (isNewSdk) {
           await (databases as Databases).createFloatAttribute(
             databaseId,
             collectionId,
             effectiveAttr.key,
             effectiveAttr.required,
-            effectiveAttr.min,
-            effectiveAttr.max,
-            effectiveAttr.default as number | undefined,
+            (effectiveAttr.min ?? null) as number | undefined,
+            (effectiveAttr.max ?? null) as number | undefined,
+            (effectiveAttr.default ?? null) as number | undefined,
             effectiveAttr.array
           );
         } else {
@@ -601,9 +603,9 @@ async function createAttribute(
             collectionId,
             effectiveAttr.key,
             effectiveAttr.required,
-            effectiveAttr.min,
-            effectiveAttr.max,
-            effectiveAttr.default as number | undefined,
+            (effectiveAttr.min ?? null) as number | undefined,
+            (effectiveAttr.max ?? null) as number | undefined,
+            (effectiveAttr.default ?? null) as number | undefined,
             effectiveAttr.array
           );
         }
@@ -885,6 +887,14 @@ async function createBucket(
   };
   const compression = compressionMap[bucket.compression] || Compression.None;
 
+  // Clamp to valid range (1-100MB), default 30MB if invalid
+  const MAX_FILE_SIZE_LIMIT = 100_000_000;
+  const DEFAULT_FILE_SIZE = 30_000_000; // 30MB
+  const sourceSize = bucket.maximumFileSize;
+  const maxFileSize = (sourceSize && sourceSize > 0)
+    ? Math.min(sourceSize, MAX_FILE_SIZE_LIMIT)
+    : DEFAULT_FILE_SIZE;
+
   try {
     const result = await (storage as Storage).createBucket(
       bucket.$id,  // Preserve source ID
@@ -892,7 +902,7 @@ async function createBucket(
       bucket.$permissions,
       bucket.fileSecurity,
       bucket.enabled,
-      bucket.maximumFileSize,
+      maxFileSize,
       bucket.allowedFileExtensions,
       compression,
       bucket.encryption,

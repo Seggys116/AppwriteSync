@@ -6,11 +6,57 @@
  */
 
 import blessed from 'blessed';
+import * as fs from 'fs';
+import * as path from 'path';
 import { theme } from '../../theme.js';
 import { createButton } from '../../components/button.js';
 import type { TransferConfig, TransferProgress, TransferError } from '../../../transfer/types.js';
 import type { TransferResult, TransferDetailedSummary } from '../../../transfer/orchestrator.js';
 import { TransferOrchestrator } from '../../../transfer/orchestrator.js';
+
+// Log file path
+const LOG_FILE = path.join(process.cwd(), 'transfer.log');
+
+/**
+ * File logger for transfer operations
+ */
+class TransferLogger {
+  private stream: fs.WriteStream | null = null;
+
+  start(): void {
+    try {
+      this.stream = fs.createWriteStream(LOG_FILE, { flags: 'w' });
+      this.log('='.repeat(60));
+      this.log(`Transfer started at ${new Date().toISOString()}`);
+      this.log('='.repeat(60));
+    } catch {
+      // Ignore file errors
+    }
+  }
+
+  log(message: string): void {
+    if (this.stream) {
+      const timestamp = new Date().toISOString();
+      // Strip blessed color tags for file output
+      const cleanMessage = message.replace(/\{[^}]+\}/g, '');
+      this.stream.write(`[${timestamp}] ${cleanMessage}\n`);
+    }
+  }
+
+  error(phase: string, resource: string, message: string): void {
+    this.log(`[ERROR] [${phase}/${resource}] ${message}`);
+  }
+
+  close(): void {
+    if (this.stream) {
+      this.log('='.repeat(60));
+      this.log(`Transfer ended at ${new Date().toISOString()}`);
+      this.log('='.repeat(60));
+      this.stream.end();
+      this.stream = null;
+    }
+  }
+}
 
 /**
  * Create an empty details object for error cases
@@ -215,8 +261,13 @@ export async function showTransferProgress(
     const abortBtn = createButton(container, 'Abort Transfer', theme.error, { bottom: 1, left: 2 });
 
     let aborted = false;
+    let isCleanedUp = false;
     let transferResult: TransferResult | null = null;
     const startTime = Date.now();
+
+    // Initialize file logger
+    const fileLogger = new TransferLogger();
+    fileLogger.start();
 
     // Update phase display
     const updatePhaseBox = (box: blessed.Widgets.BoxElement, phase: PhaseProgress) => {
@@ -242,6 +293,9 @@ export async function showTransferProgress(
 
     // Progress callback
     const onProgress = (event: TransferProgress) => {
+      // Don't update UI if already cleaned up
+      if (isCleanedUp) return;
+
       let phase = phases.schema;
       let box = phase1Box;
 
@@ -262,34 +316,46 @@ export async function showTransferProgress(
         phase.status = 'complete';
       }
 
-      updatePhaseBox(box, phase);
+      // Always log to file
+      fileLogger.log(`[${event.phase}] ${event.message}`);
 
-      // Add to log
-      logBox.log(`{gray-fg}[${event.phase}]{/gray-fg} ${event.message}`);
-
-      // Update status
-      const elapsed = Date.now() - startTime;
-      statusBox.setContent(`{gray-fg}Elapsed: ${formatDuration(elapsed)} | ${event.phase}: ${event.message}{/gray-fg}`);
-
-      screen.render();
+      try {
+        updatePhaseBox(box, phase);
+        logBox.log(`{gray-fg}[${event.phase}]{/gray-fg} ${event.message}`);
+        const elapsed = Date.now() - startTime;
+        statusBox.setContent(`{gray-fg}Elapsed: ${formatDuration(elapsed)} | ${event.phase}: ${event.message}{/gray-fg}`);
+        screen.render();
+      } catch {
+        // UI already destroyed, ignore
+      }
     };
 
     // Error callback
     const onError = async (error: TransferError): Promise<'retry' | 'skip' | 'abort'> => {
-      logBox.log(`{red-fg}[ERROR]{/red-fg} ${error.phase}/${error.resource}: ${error.error.message}`);
+      // Always log errors to file
+      fileLogger.error(error.phase, error.resource, error.error.message);
 
-      if (error.phase === 'schema') {
-        phases.schema.status = 'error';
-        updatePhaseBox(phase1Box, phases.schema);
-      } else if (error.phase === 'data') {
-        phases.data.status = 'error';
-        updatePhaseBox(phase2Box, phases.data);
-      } else {
-        phases.storage.status = 'error';
-        updatePhaseBox(phase3Box, phases.storage);
+      // Don't update UI if already cleaned up
+      if (isCleanedUp) return 'skip';
+
+      try {
+        logBox.log(`{red-fg}[ERROR]{/red-fg} ${error.phase}/${error.resource}: ${error.error.message}`);
+
+        if (error.phase === 'schema') {
+          phases.schema.status = 'error';
+          updatePhaseBox(phase1Box, phases.schema);
+        } else if (error.phase === 'data') {
+          phases.data.status = 'error';
+          updatePhaseBox(phase2Box, phases.data);
+        } else {
+          phases.storage.status = 'error';
+          updatePhaseBox(phase3Box, phases.storage);
+        }
+
+        screen.render();
+      } catch {
+        // UI already destroyed, ignore
       }
-
-      screen.render();
 
       // For now, always skip errors and continue
       return 'skip';
@@ -304,10 +370,21 @@ export async function showTransferProgress(
     });
 
     const cleanup = () => {
-      while (screen.children.length > 0) {
-        screen.children[0].destroy();
+      if (isCleanedUp) return;
+      isCleanedUp = true;
+      // Detach children first to prevent render issues during destruction
+      const children = [...screen.children];
+      for (const child of children) {
+        child.detach();
       }
-      screen.render();
+      // Then destroy
+      for (const child of children) {
+        try {
+          child.destroy();
+        } catch {
+          // Ignore destruction errors
+        }
+      }
     };
 
     // Focus abort button initially
@@ -321,6 +398,15 @@ export async function showTransferProgress(
     orchestrator.execute().then((result) => {
       restoreConsole();
       transferResult = result;
+
+      // Log final summary to file
+      fileLogger.log(`Transfer ${result.success ? 'SUCCEEDED' : 'FAILED'}`);
+      fileLogger.log(`Errors: ${result.errors.length}, Warnings: ${result.warnings.length}`);
+      for (const err of result.errors) {
+        fileLogger.error(err.phase, err.resource, err.error.message);
+      }
+      fileLogger.close();
+
       // Resolve immediately - caller will show results screen
       cleanup();
       resolve({
@@ -330,6 +416,8 @@ export async function showTransferProgress(
       });
     }).catch((error) => {
       restoreConsole();
+      fileLogger.error('orchestrator', 'fatal', error instanceof Error ? error.message : String(error));
+      fileLogger.close();
       // Create error result
       const errorResult: TransferResult = {
         success: false,

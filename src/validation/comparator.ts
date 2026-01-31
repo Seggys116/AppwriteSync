@@ -17,16 +17,35 @@ import { computeJsonDiff } from './jsonDiff.js';
 /**
  * Fields to always ignore when comparing (metadata fields)
  */
-const IGNORED_FIELDS = new Set([
+const BASE_IGNORED_FIELDS = new Set([
   '_createdAt',
   '_updatedAt',
-  '_permissions',
   '$createdAt',
   '$updatedAt',
-  '$permissions',
   '$databaseId',
   '$collectionId',
 ]);
+
+/**
+ * Permission fields that can optionally be validated
+ */
+const PERMISSION_FIELDS = new Set([
+  '_permissions',
+  '$permissions',
+]);
+
+/**
+ * Get fields to ignore when comparing based on configuration
+ * @param validatePermissions - Whether to validate permissions fields (default: false)
+ */
+function getIgnoredFields(validatePermissions: boolean = false): Set<string> {
+  if (validatePermissions) {
+    // Only ignore base fields, permissions will be compared
+    return BASE_IGNORED_FIELDS;
+  }
+  // Ignore both base fields and permissions
+  return new Set([...BASE_IGNORED_FIELDS, ...PERMISSION_FIELDS]);
+}
 
 /**
  * Fields used for ID matching
@@ -48,11 +67,15 @@ export function extractRecordId(record: Record<string, unknown>): string {
 /**
  * Filter record fields to only include comparable fields.
  * Removes all metadata fields except the ID.
+ * @param record - The record to filter
+ * @param validatePermissions - Whether to include permissions in comparison (default: false)
  */
 export function filterComparableFields(
-  record: Record<string, unknown>
+  record: Record<string, unknown>,
+  validatePermissions: boolean = false
 ): Record<string, unknown> {
   const filtered: Record<string, unknown> = {};
+  const ignoredFields = getIgnoredFields(validatePermissions);
 
   for (const [key, value] of Object.entries(record)) {
     // Keep _uid as it's the main identifier
@@ -62,7 +85,7 @@ export function filterComparableFields(
     }
 
     // Skip ignored metadata fields
-    if (IGNORED_FIELDS.has(key)) {
+    if (ignoredFields.has(key)) {
       continue;
     }
 
@@ -151,13 +174,17 @@ function isComplexValue(value: unknown): boolean {
 /**
  * Compare two records and return field-level differences
  * For object/array fields, computes nested diffs showing specific changes
+ * @param source - Source record
+ * @param dest - Destination record
+ * @param validatePermissions - Whether to include permissions in comparison (default: false)
  */
 export function compareRecords(
   source: Record<string, unknown>,
-  dest: Record<string, unknown>
+  dest: Record<string, unknown>,
+  validatePermissions: boolean = false
 ): FieldDiff[] {
-  const sourceFiltered = filterComparableFields(source);
-  const destFiltered = filterComparableFields(dest);
+  const sourceFiltered = filterComparableFields(source, validatePermissions);
+  const destFiltered = filterComparableFields(dest, validatePermissions);
 
   const differences: FieldDiff[] = [];
   const allKeys = new Set([
@@ -201,11 +228,16 @@ export function compareRecords(
 
 /**
  * Compare two arrays of records and return differences
+ * @param sourceRecords - Source records array
+ * @param destRecords - Destination records array
+ * @param resourceType - Type of resource being compared
+ * @param validatePermissions - Whether to include permissions in comparison (default: false)
  */
 export function compareRecordSets(
   sourceRecords: Record<string, unknown>[],
   destRecords: Record<string, unknown>[],
-  resourceType: string
+  resourceType: string,
+  validatePermissions: boolean = false
 ): ResourceValidationResult {
   const sourceMap = new Map<string, Record<string, unknown>>();
   const destMap = new Map<string, Record<string, unknown>>();
@@ -244,7 +276,7 @@ export function compareRecordSets(
         sourceRecord,
       });
     } else {
-      const fieldDiffs = compareRecords(sourceRecord, destRecord);
+      const fieldDiffs = compareRecords(sourceRecord, destRecord, validatePermissions);
       if (fieldDiffs.length === 0) {
         matchingCount++;
       } else {

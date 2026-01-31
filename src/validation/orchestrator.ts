@@ -62,6 +62,24 @@ function decryptField(value: string | null | undefined, key: string | undefined)
 }
 
 /**
+ * Decrypt each element in an array (elements are individually encrypted)
+ */
+function decryptArrayElements(
+  arr: string[] | null | undefined,
+  key: string | undefined
+): string[] | null | undefined {
+  if (!arr || !key || !Array.isArray(arr)) return arr;
+
+  return arr.map(element => {
+    if (typeof element === 'string' && isEncryptedValue(element)) {
+      const decrypted = decrypt(element, key);
+      return decrypted !== null ? decrypted : element;
+    }
+    return element;
+  });
+}
+
+/**
  * Decrypt encrypted fields in identity records
  */
 function decryptIdentities<T extends { providerAccessToken?: string | null; providerRefreshToken?: string | null; secrets?: string | null }>(
@@ -244,9 +262,12 @@ function decryptMessagingProviders<T extends { credentials?: string | null }>(
 
 /**
  * Decrypt encrypted fields in user records
- * Note: mfaRecoveryCodes is stored as JSON array, password is encrypted string
  */
-function decryptUsers<T extends { password?: string | null }>(
+function decryptUsers<T extends {
+  password?: string | null;
+  mfaRecoveryCodes?: string[] | null;
+  passwordHistory?: string[] | null;
+}>(
   records: T[],
   opensslKey?: string
 ): T[] {
@@ -254,7 +275,8 @@ function decryptUsers<T extends { password?: string | null }>(
   return records.map(r => ({
     ...r,
     password: decryptField(r.password, opensslKey) ?? r.password,
-    // mfaRecoveryCodes is already parsed as JSON array, no string decryption needed
+    mfaRecoveryCodes: decryptArrayElements(r.mfaRecoveryCodes, opensslKey) ?? r.mfaRecoveryCodes,
+    passwordHistory: decryptArrayElements(r.passwordHistory, opensslKey) ?? r.passwordHistory,
   }));
 }
 

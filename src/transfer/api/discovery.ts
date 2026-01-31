@@ -412,6 +412,31 @@ async function listAllAttributes(
 
     for (const item of items) {
       const attr = item as Record<string, unknown>;
+      // Handle API returning strings/numbers/null and int64 sentinel values beyond JS safe range
+      const parseNumericField = (val: unknown): number | undefined => {
+        if (val === null || val === undefined) return undefined;
+
+        let num: number;
+        if (typeof val === 'number') {
+          num = val;
+        } else if (typeof val === 'string' && val !== '') {
+          // int64 min/max sentinels
+          if (val === '-9223372036854775808' || val === '9223372036854775807') {
+            return undefined;
+          }
+          num = Number(val);
+          if (isNaN(num)) return undefined;
+        } else {
+          return undefined;
+        }
+
+        if (!Number.isSafeInteger(num)) {
+          return undefined;
+        }
+
+        return num;
+      };
+
       all.push({
         key: attr.key as string,
         type: attr.type as string,
@@ -419,10 +444,10 @@ async function listAllAttributes(
         error: (attr.error as string) || '',
         required: attr.required as boolean,
         array: attr.array as boolean,
-        size: attr.size as number | undefined,
+        size: parseNumericField(attr.size),
         default: attr.default,
-        min: attr.min as number | undefined,
-        max: attr.max as number | undefined,
+        min: parseNumericField(attr.min),
+        max: parseNumericField(attr.max),
         format: attr.format as string | undefined,
         elements: attr.elements as string[] | undefined,
         relatedCollection: attr.relatedCollection as string | undefined,
